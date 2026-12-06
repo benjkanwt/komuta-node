@@ -3,8 +3,8 @@ const http = require('http');
 const net = require('net');
 const crypto = require('crypto');
 
-const UUID = '775671b0-8249-4226-98f3-1c03fae120d8';
-const PATH = '/c5afd1813d8d4bfd';
+const UUID = '854c8917-9ec1-4431-bbe6-f9df3367361e';
+const PATH = '/80f4e853534a196f';
 const PORT = process.env.PORT || 3000;
 const uuidBytes = Buffer.from(UUID.replace(/-/g, ''), 'hex');
 
