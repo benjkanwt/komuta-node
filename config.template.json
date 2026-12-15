@@ -1,0 +1,201 @@
+{
+  "log": {
+    "level": "info",
+    "timestamp": true
+  },
+  "dns": {
+    "servers": [
+      {
+        "type": "https",
+        "tag": "dns-direct",
+        "server": "8.8.8.8",
+        "server_port": 443,
+        "path": "/dns-query",
+        "tls": {
+          "enabled": true,
+          "server_name": "dns.google"
+        },
+        "detour": "direct"
+      },
+      {
+        "type": "https",
+        "tag": "dns-tw",
+        "server": "2001:4860:4860::8888",
+        "server_port": 443,
+        "path": "/dns-query",
+        "tls": {
+          "enabled": true,
+          "server_name": "dns.google"
+        },
+        "detour": "wg-getip"
+      }
+    ],
+    "rules": [
+      {
+        "inbound": [
+          "vless-tw"
+        ],
+        "action": "route",
+        "server": "dns-tw"
+      },
+      {
+        "inbound": [
+          "vless-de"
+        ],
+        "query_type": [
+          "AAAA"
+        ],
+        "action": "predefined",
+        "rcode": "NOERROR"
+      },
+      {
+        "inbound": [
+          "vless-de"
+        ],
+        "action": "route",
+        "server": "dns-direct"
+      }
+    ],
+    "final": "dns-direct",
+    "strategy": "prefer_ipv4"
+  },
+  "inbounds": [
+    {
+      "type": "vless",
+      "tag": "vless-de",
+      "listen": "127.0.0.1",
+      "listen_port": 10001,
+      "users": [
+        {
+          "name": "de",
+          "uuid": "${DE_UUID}"
+        }
+      ],
+      "transport": {
+        "type": "ws",
+        "path": "${DE_WS_PATH}"
+      }
+    },
+    {
+      "type": "vless",
+      "tag": "vless-tw",
+      "listen": "127.0.0.1",
+      "listen_port": 10002,
+      "users": [
+        {
+          "name": "tw",
+          "uuid": "${TW_UUID}"
+        }
+      ],
+      "transport": {
+        "type": "ws",
+        "path": "${TW_WS_PATH}"
+      }
+    }
+  ],
+  "endpoints": [
+    {
+      "type": "wireguard",
+      "tag": "wg-route64",
+      "mtu": 1420,
+      "address": [
+        "${WG_OUTER_ADDRESS}"
+      ],
+      "private_key": "${WG_OUTER_PRIVATE_KEY}",
+      "peers": [
+        {
+          "address": "${WG_OUTER_ENDPOINT_HOST}",
+          "port": "${WG_OUTER_ENDPOINT_PORT}",
+          "public_key": "${WG_OUTER_PEER_PUBLIC_KEY}",
+          "allowed_ips": [
+            "::/0"
+          ],
+          "persistent_keepalive_interval": 25
+        }
+      ]
+    },
+    {
+      "type": "wireguard",
+      "tag": "wg-getip",
+      "mtu": 1280,
+      "address": [
+        "${WG_INNER_ADDRESS}"
+      ],
+      "private_key": "${WG_INNER_PRIVATE_KEY}",
+      "detour": "wg-route64",
+      "domain_resolver": {
+        "server": "dns-direct",
+        "strategy": "ipv6_only"
+      },
+      "peers": [
+        {
+          "address": "${WG_INNER_ENDPOINT_HOST}",
+          "port": "${WG_INNER_ENDPOINT_PORT}",
+          "public_key": "${WG_INNER_PEER_PUBLIC_KEY}",
+          "allowed_ips": [
+            "::/0"
+          ],
+          "persistent_keepalive_interval": 25
+        }
+      ]
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "direct",
+      "domain_resolver": {
+        "server": "dns-direct",
+        "strategy": "ipv4_only"
+      }
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      },
+      {
+        "inbound": [
+          "vless-de"
+        ],
+        "action": "route",
+        "outbound": "direct"
+      },
+      {
+        "inbound": [
+          "vless-tw"
+        ],
+        "action": "resolve",
+        "server": "dns-tw",
+        "strategy": "prefer_ipv6"
+      },
+      {
+        "inbound": [
+          "vless-tw"
+        ],
+        "ip_version": 6,
+        "action": "route",
+        "outbound": "wg-getip"
+      },
+      {
+        "inbound": [
+          "vless-tw"
+        ],
+        "ip_version": 4,
+        "action": "route",
+        "outbound": "direct"
+      }
+    ],
+    "final": "direct",
+    "auto_detect_interface": true,
+    "default_domain_resolver": {
+      "server": "dns-direct",
+      "strategy": "prefer_ipv4"
+    }
+  }
+}
