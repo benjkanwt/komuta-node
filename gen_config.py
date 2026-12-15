@@ -337,9 +337,13 @@ def build_config():
                 # Germany node: everything direct, unchanged.
                 {"inbound": ["vless-de"], "action": "route", "outbound": "direct"},
                 # Taiwan node, domain destinations: resolve first via
-                # Taiwan DoH preferring AAAA, so the ip_version rules below
+                # Taiwan DoH preferring AAAA, so the ip_cidr rules below
                 # can split. This works even when the client sends domains
                 # (Clash domain mode) and never did its own DNS.
+                # NOTE: ip_version rules do NOT match after a resolve
+                # action (live-verified 2026-12-16: resolved AAAA fell
+                # through to final=direct); ip_cidr matches the resolved
+                # address.
                 {
                     "inbound": ["vless-tw"],
                     "action": "resolve",
@@ -351,13 +355,13 @@ def build_config():
                 # blackholing into a v6-only tunnel.
                 {
                     "inbound": ["vless-tw"],
-                    "ip_version": 6,
+                    "ip_cidr": ["::/0"],
                     "action": "route",
                     "outbound": "wg-getip",
                 },
                 {
                     "inbound": ["vless-tw"],
-                    "ip_version": 4,
+                    "ip_cidr": ["0.0.0.0/0"],
                     "action": "route",
                     "outbound": "direct",
                 },
