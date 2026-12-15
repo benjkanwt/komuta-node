@@ -44,7 +44,7 @@ TLS 由 Hostly 反代终结，容器内全程明文 WS，与现德国节点一�
   发的 AAAA 查询回空 NOERROR（`predefined` 动作），等效旧 Node 行为。
 - **台湾入口**：域名目标先走 route `resolve` 动作，经台湾 DoH
   （`dns-tw`，Google IPv6 解析器、detour 内层隧道）以 `prefer_ipv6` 解析——
-  双栈域名优先拿到 AAAA，随后 `ip_version` 规则分流：IPv6 → 内层隧道
+  双栈域名优先拿到 AAAA，随后 `ip_cidr` 规则分流（`ip_version` 在 resolve 后不匹配，2026-12-16 实测）：IPv6 → 内层隧道
   （台湾出口），IPv4 → `direct`（纯 v4 目标德国直出，不黑洞）。字面 IP
   目标同理按版本分流。客户端经台湾节点发的 DNS 查询由 `dns.rules` 按
   inbound 选 `dns-tw`（A/AAAA 都从台湾答，客户端栈优先 AAAA 后进隧道）。
@@ -52,9 +52,12 @@ TLS 由 Hostly 反代终结，容器内全程明文 WS，与现德国节点一�
   的情形有效；Clash 域名模式等客户端直接送域名时帮不上忙。remote DoH +
   route `resolve prefer_ipv6` 在路由层保证 AAAA 优先，对所有客户端一致，
   且 DNS 答案按台湾地理位置返回。
-- **内层 endpoint 域名解析防死循环**：GetIP endpoint 是纯 AAAA 域名，
-  其 `domain_resolver` 指定 `dns-direct`（DoH 走 IPv4 传输）+ `ipv6_only`
-  只取 AAAA，握手包本身 detour 外层隧道；绝不经 `dns-tw` 解析自己。
+- **内层 endpoint 域名解析防死循环**：原假设 GetIP endpoint 是纯 AAAA
+  域名、握手 detour 外层隧道；2026-12-16 实查台北 endpoint 只有 A
+  记录、无 AAAA，现行部署 `WG_INNER_DETOUR=direct` +
+  `WG_INNER_RESOLVER_STRATEGY=ipv4_only` 直连拨号，Route64 外层未实际
+  承载（env 切回 `wg-route64`/`ipv6_only` 即恢复链式）。endpoint 解析
+  绝不经 `dns-tw`，防死循环。
 - **外层 endpoint 钉 IPv4**：`WG_OUTER_ENDPOINT_HOST` 必须是 IPv4 字面量，
   生成器会拒绝主机名——避免链路启动前依赖 DNS、或解析到容器拨不通的 AAAA。
   Route64 若只给域名，部署前先解析出 IPv4 填入；其 IP 变更时改 env 重启。
@@ -90,7 +93,7 @@ PresharedKey 才填）、`WG_OUTER_MTU=1420`、`WG_INNER_MTU=1280`、
 `DNS_DIRECT_SERVER=8.8.8.8`、`DNS_TW_SERVER=2001:4860:4860::8888`、
 `LOG_LEVEL=info`、`CONFIG_PATH=/tmp/sing-box-config.json`。
 
-## 部署步骤（待 Route64 配置就绪后执行）
+## 部署步骤（2026-12-16 已落地 chain-v3，台湾出口实测通）
 
 1. 本目录源码推到 GitHub 仓库（komuta-node 仓库根目录替换旧 Node 版源码；
    旧快照另行保留）。**注意 workflow 只手动触发，push 不会构建。**
