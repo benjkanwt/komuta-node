@@ -1,0 +1,9 @@
+.git
+.github
+tests
+README.md
+config.template.json
+config.json
+*.conf
+.env
+__pycache__
