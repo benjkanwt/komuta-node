@@ -1,0 +1,5 @@
+config.json
+sing-box-config.json
+*.conf
+.env
+__pycache__/
