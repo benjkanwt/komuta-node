@@ -155,10 +155,21 @@ def build_config():
     if outer_ip.version != 4:
         fail("env WG_OUTER_ENDPOINT_HOST must be an IPv4 literal")
 
-    # Inner endpoint is a hostname (GetIP) that only has AAAA; it is resolved
-    # via dns-direct (DoH over IPv4 transport, ipv6_only strategy) and the
-    # handshake itself is detoured through the outer WG tunnel.
+    # Inner endpoint hostname (GetIP). Originally assumed AAAA-only, hence
+    # detour via the outer tunnel + ipv6_only resolution; live check
+    # 2026-12-16 showed the Taipei endpoint is A-only (no AAAA), so the
+    # detour and resolver strategy are env-selectable: WG_INNER_DETOUR=
+    # direct + WG_INNER_RESOLVER_STRATEGY=ipv4_only dials the endpoint
+    # straight from the container egress. Defaults keep the chained mode.
     inner_host = req("WG_INNER_ENDPOINT_HOST")
+    inner_detour = opt("WG_INNER_DETOUR", "wg-route64")
+    if inner_detour not in ("wg-route64", "direct"):
+        fail("env WG_INNER_DETOUR must be wg-route64 or direct")
+    inner_resolver_strategy = opt("WG_INNER_RESOLVER_STRATEGY", "ipv6_only")
+    if inner_resolver_strategy not in (
+        "ipv6_only", "ipv4_only", "prefer_ipv6", "prefer_ipv4"
+    ):
+        fail("env WG_INNER_RESOLVER_STRATEGY is not a sing-box DNS strategy")
 
     dns_direct_server = opt("DNS_DIRECT_SERVER", "8.8.8.8")
     dns_tw_server = opt("DNS_TW_SERVER", "2001:4860:4860::8888")
@@ -273,7 +284,8 @@ def build_config():
                 ],
             },
             {
-                # Inner: GetIP Taipei, pure IPv6. Detoured through outer.
+                # Inner: GetIP Taipei, pure IPv6 tunnel address. Handshake
+                # transport detour is env-selected (see above).
                 "type": "wireguard",
                 "tag": "wg-getip",
                 "mtu": inner_mtu,
@@ -283,13 +295,16 @@ def build_config():
                 "private_key": check_wg_key(
                     "WG_INNER_PRIVATE_KEY", req("WG_INNER_PRIVATE_KEY")
                 ),
-                "detour": "wg-route64",
-                # Resolve the inner endpoint hostname to AAAA via the
-                # direct DoH (IPv4 transport). Never via dns-tw: that
-                # would be a chicken-and-egg loop through this tunnel.
+                # "direct" means: no detour key at all (dial from the
+                # container egress). Any other value names the outbound /
+                # endpoint the handshake UDP is detoured through.
+                **({} if inner_detour == "direct" else {"detour": inner_detour}),
+                # Resolve the inner endpoint hostname via the direct DoH
+                # (IPv4 transport). Never via dns-tw: that would be a
+                # chicken-and-egg loop through this tunnel.
                 "domain_resolver": {
                     "server": "dns-direct",
-                    "strategy": "ipv6_only",
+                    "strategy": inner_resolver_strategy,
                 },
                 "peers": [
                     wg_peer(
