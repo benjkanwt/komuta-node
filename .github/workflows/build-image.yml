@@ -1,23 +1,51 @@
 name: build-image
+
+# Manual only. This workflow never runs on push and never touches
+# :latest (the tag Hostly currently runs). Publish a new immutable tag,
+# deploy that tag on Hostly, and roll back by redeploying :latest.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to publish (e.g. chain-v1). 'latest' is refused."
+        required: true
+        type: string
+
 permissions:
   contents: read
   packages: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Refuse latest / invalid tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$TAG" = "latest" ]; then
+            echo "::error::Refusing to overwrite :latest. Pick a versioned tag."
+            exit 1
+          fi
+          case "$TAG" in
+            *[!A-Za-z0-9_.-]*|"")
+              echo "::error::Invalid image tag."
+              exit 1
+              ;;
+          esac
+
       - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
       - uses: docker/build-push-action@v6
         with:
           context: .
           push: true
-          tags: ghcr.io/benjkanwt/komuta-node:latest
+          tags: ghcr.io/benjkanwt/komuta-node:${{ inputs.tag }}
