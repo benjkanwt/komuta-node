@@ -178,7 +178,7 @@
         "inbound": [
           "vless-tw"
         ],
-        "ip_version": 6,
+        "ip_cidr": ["::/0"],
         "action": "route",
         "outbound": "wg-getip"
       },
@@ -186,7 +186,7 @@
         "inbound": [
           "vless-tw"
         ],
-        "ip_version": 4,
+        "ip_cidr": ["0.0.0.0/0"],
         "action": "route",
         "outbound": "direct"
       }
